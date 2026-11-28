@@ -89,7 +89,7 @@ def export_slot_to_mujoco_xml(slot) -> str:
         raise RuntimeError("No armature set on slot; cannot export MuJoCo model")
 
     arm = arm_obj.data
-    joint_axes = [getattr(slot, f"joint_axis_{i}", "Z") for i in range(6)]
+    joint_axes = [getattr(slot, f"joint_axis_{i}", "Z") for i in range(7)]
     bone_meshes = _collect_bone_meshes(arm_obj, slot.rig_collection)
     j0_obj = slot.base_object
 
@@ -110,7 +110,7 @@ def export_slot_to_mujoco_xml(slot) -> str:
 
     num_joints = 0
     parent_bone_mat = Matrix.Identity(4)
-    for i in range(6):
+    for i in range(7):  # joint_7 only exists on 7-axis rigs (xArm 7)
         bone_name = f"joint_{i + 1}"
         bone = arm.bones.get(bone_name)
         if bone is None:
@@ -143,7 +143,7 @@ def export_slot_to_mujoco_xml(slot) -> str:
         num_joints += 1
 
     if num_joints == 0:
-        raise RuntimeError("No joint_1..joint_6 bones found in armature â€” cannot export MuJoCo model.")
+        raise RuntimeError("No joint_1..joint_N bones found in armature â€” cannot export MuJoCo model.")
 
     last_bone_name = f"joint_{num_joints}"
     last_bone = arm.bones.get(last_bone_name)

@@ -295,7 +295,7 @@ def _reset_slot_twin(slot):
         slot.base_pos_m = (0.0, 0.0, 0.0)
         slot.base_euler_rad = (0.0, 0.0, 0.0)
         slot.base_euler_deg = (0.0, 0.0, 0.0)
-        slot.joints_deg = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        slot.joints_deg = (0.0,) * len(slot.joints_deg)
         slot.last_error = ""
         for item in getattr(slot, "debug_vars", []):
             item.value = ""
@@ -434,14 +434,14 @@ def connect_slot(slot) -> str:
             slot.tcp_euler_deg = (rad2deg(euler_rad[0]), rad2deg(euler_rad[1]), rad2deg(euler_rad[2]))
         if hasattr(driver, "read_joints"):
             joints = driver.read_joints()
-            for j in range(min(6, len(joints))):
+            for j in range(min(slot.joint_count, len(joints))):
                 slot.joints_deg[j] = joints[j]
         try:
             home_joints = driver.read_home_joints()
             prop_name = _HOME_PROP_BY_TYPE.get(getattr(slot, "robot_type", ""))
             if prop_name and hasattr(slot, prop_name):
                 home_prop = getattr(slot, prop_name)
-                for j in range(min(6, len(home_joints))):
+                for j in range(min(len(home_prop), len(home_joints))):
                     home_prop[j] = float(home_joints[j])
         except NotImplementedError:
             pass
@@ -641,7 +641,7 @@ def _poll_all() -> float:
 
         if "joints_deg" in data:
             joints = data["joints_deg"]
-            for j in range(min(6, len(joints))):
+            for j in range(min(slot.joint_count, len(joints))):
                 slot.joints_deg[j] = joints[j]
 
         if "base_pos_m" in data:

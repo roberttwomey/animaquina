@@ -29,7 +29,7 @@ PKG = REPO / "animaquina"
 DOCS = ("LICENSE", "SAFETY.md", "THIRD-PARTY-NOTICES.md")
 ROBOTS = REPO / "assets" / "robots"
 # Shipped beside the rig files: the rig work is CC-BY-4.0 over manufacturer CAD.
-ROBOT_DOCS = ("LICENSES/CC-BY-4.0.txt", "THIRD-PARTY-NOTICES.md")
+ROBOT_DOCS = ("LICENSES/CC-BY-4.0.txt", "LICENSES/BSD-3-Clause-xarm_ros.txt", "THIRD-PARTY-NOTICES.md")
 
 # Blender ships a fixed Python per release, and the compiled .pyd files in
 # vendor_py only load on the matching one. Mismatches fail at import with

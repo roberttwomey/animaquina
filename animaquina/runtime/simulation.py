@@ -42,11 +42,28 @@ def _axis_to_ik_locks(axis_str: str) -> tuple[bool, bool, bool]:
     return (True, False, True)
 
 
+def _flange_bone_name(arm_obj) -> str:
+    """Last joint bone of the rig: joint_7 on 7-axis arms (xArm 7), else joint_6."""
+    try:
+        bones = arm_obj.data.bones
+        for i in range(7, 0, -1):
+            if bones.get(f"joint_{i}") is not None:
+                return f"joint_{i}"
+    except Exception:
+        pass
+    return "joint_6"
+
+
+def _flange_joint_count(arm_obj) -> int:
+    name = _flange_bone_name(arm_obj)
+    return int(name.rsplit("_", 1)[1])
+
+
 def _apply_joint_ik_axis_locks(arm_obj, slot) -> None:
-    """Apply IK axis locks to sim armature joints based on slot.joint_axis_0..5."""
+    """Apply IK axis locks to sim armature joints based on slot.joint_axis_0..N."""
     if arm_obj is None or arm_obj.type != "ARMATURE":
         return
-    for i in range(6):
+    for i in range(slot.joint_count):
         pb = arm_obj.pose.bones.get(f"joint_{i + 1}")
         if pb is None:
             continue
@@ -323,7 +340,7 @@ def _remove_existing_sim_constraints(arm_obj) -> None:
     """Avoid stacking duplicate IK/CHILD_OF constraints on repeated Set Simulation."""
     if arm_obj is None or arm_obj.type != "ARMATURE":
         return
-    joint_6 = arm_obj.pose.bones.get("joint_6")
+    joint_6 = arm_obj.pose.bones.get(_flange_bone_name(arm_obj))
     tcp_bone = arm_obj.pose.bones.get("tcp")
     if joint_6:
         for c in list(joint_6.constraints):
@@ -348,7 +365,7 @@ def _tcp_has_offset_or_rotation(arm_obj, pos_eps: float = 1e-6, rot_eps: float =
         return False
     try:
         arm = arm_obj.data
-        j6 = arm.bones.get("joint_6")
+        j6 = arm.bones.get(_flange_bone_name(arm_obj))
         tcp = arm.bones.get("tcp")
         if j6 is None or tcp is None:
             return False
@@ -419,7 +436,10 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
             _apply_joint_ik_axis_locks(obj, slot)
             _configure_itasc_for_sim(obj)
             _remove_existing_sim_constraints(obj)
-            joint_6 = obj.pose.bones.get("joint_6")
+            # "joint_6" is the flange bone: joint_7 on a 7-axis rig.
+            flange_name = _flange_bone_name(obj)
+            n_chain = _flange_joint_count(obj)
+            joint_6 = obj.pose.bones.get(flange_name)
             tcp_bone = obj.pose.bones.get("tcp")
             ik_target_obj = (slot.target_object or slot.tcp_object) if enable_blender_ik else None
 
@@ -447,7 +467,7 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
             src_arm = slot.rig_armature
             tcp_obj = slot.tcp_object
             if enable_blender_ik and src_arm is not None and tcp_obj is not None:
-                j6_pb_src = src_arm.pose.bones.get("joint_6")
+                j6_pb_src = src_arm.pose.bones.get(_flange_bone_name(src_arm))
                 if j6_pb_src is not None:
                     try:
                         arm_inv = src_arm.matrix_world.inverted()
@@ -474,7 +494,7 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
             if enable_blender_ik and _tool_frame_active and tcp_bone:
                 try:
                     bpy.ops.object.mode_set(mode="EDIT")
-                    eb_j6 = obj.data.edit_bones.get("joint_6")
+                    eb_j6 = obj.data.edit_bones.get(flange_name)
                     eb_tcp = obj.data.edit_bones.get("tcp")
                     if eb_j6 and eb_tcp:
                         tp = slot.tool_frame_pos_m
@@ -522,7 +542,7 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
 
             if enable_blender_ik:
                 if joint_6 is None:
-                    _log("joint_6 bone not found on sim armature — IK constraint not added")
+                    _log(f"{flange_name} bone not found on sim armature — IK constraint not added")
                 elif ik_target_obj is None:
                     _log("No target/tcp object set — IK constraint not added")
                 else:
@@ -553,7 +573,7 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
                         ik.target = actual_ik_target
                         ik.subtarget = ""
                         ik.use_rotation = True
-                        ik.chain_count = 7
+                        ik.chain_count = n_chain + 1
                         try:
                             ik.use_stretch = False
                         except Exception as e:
@@ -568,7 +588,7 @@ def setup_simulation(slot, enable_blender_ik: bool = True) -> str:
                         ik.target = actual_ik_target
                         ik.subtarget = ""
                         ik.use_rotation = True
-                        ik.chain_count = 6
+                        ik.chain_count = n_chain
                         try:
                             ik.use_stretch = False
                         except Exception as e:

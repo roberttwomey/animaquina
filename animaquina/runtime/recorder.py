@@ -24,7 +24,7 @@ MAX_SAMPLES_HARD = 500000
 
 BASE_COLUMNS = (
     "t_s", "dt_s",
-    "j0_deg", "j1_deg", "j2_deg", "j3_deg", "j4_deg", "j5_deg",
+    "j0_deg", "j1_deg", "j2_deg", "j3_deg", "j4_deg", "j5_deg", "j6_deg",
     "tcp_x_m", "tcp_y_m", "tcp_z_m", "tcp_a_deg", "tcp_b_deg", "tcp_c_deg",
     "cmd_x_m", "cmd_y_m", "cmd_z_m", "cmd_a_deg", "cmd_b_deg", "cmd_c_deg",
     "cmd_valid",
@@ -120,7 +120,7 @@ class Session:
             run_idx, run_source = self._run
 
             row = [t, dt]
-            for j in range(6):
+            for j in range(7):  # j6 is the 7th axis (xArm 7); empty/0 on 6-axis arms
                 row.append(_num(joints_deg, j))
             for i in range(3):
                 row.append(_num(tcp_pos_m, i))

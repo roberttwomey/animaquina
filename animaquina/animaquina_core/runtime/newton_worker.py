@@ -169,7 +169,7 @@ def _compile_mujoco_session(mujoco_xml: str):
     joint_ids = []
     qpos_ids = []
     jnt_ranges = []
-    for i in range(1, 7):
+    for i in range(1, 8):  # up to 7 joints (xArm 7)
         jname = f"joint_{i}"
         j_id = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname))
         if j_id < 0:
@@ -181,7 +181,7 @@ def _compile_mujoco_session(mujoco_xml: str):
         jnt_ranges.append((lo, hi))
         joint_ids.append(j_id)
     if not joint_ids:
-        return None, "No joint_1..joint_6 joints found in MuJoCo XML"
+        return None, "No joint_1..joint_N joints found in MuJoCo XML"
 
     ee_name = f"link_{len(joint_ids)}"
     ee_body_id = int(mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, ee_name))

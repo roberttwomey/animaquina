@@ -97,10 +97,10 @@ def _build_validation_payload(slot, waypoints_base, euler_rad, options=None) -> 
     options = dict(options or {})
     return {
         "robot_type": getattr(slot, "robot_type", "UR"),
-        "joint_axis_map": [getattr(slot, f"joint_axis_{i}", "Y") for i in range(6)],
+        "joint_axis_map": [getattr(slot, f"joint_axis_{i}", "Y") for i in range(slot.joint_count)],
         "current_joints_deg": [
             float(getattr(slot, "joints_deg")[i])
-            for i in range(min(6, len(getattr(slot, "joints_deg", []))))
+            for i in range(min(slot.joint_count, len(getattr(slot, "joints_deg", []))))
         ],
         "tool_orientation_rad": [float(v) for v in euler_rad],
         "waypoints": [

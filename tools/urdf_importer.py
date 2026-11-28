@@ -6,7 +6,7 @@
 #   2. DH XML — Robots-style DH parameters (a, d) from a .xml + a mesh folder
 #
 # Both create robots following Animaquina conventions:
-#   blender_base (Empty)  >  j0 (base mesh)  >  armature  (joint_1 .. joint_6)
+#   blender_base (Empty)  >  j0 (base mesh)  >  armature  (joint_1 .. joint_6, or joint_7 on 7-axis arms)
 #   + tcp (Empty) at end-effector
 #
 # Auto-detects joint_axis_map.
@@ -36,7 +36,7 @@ from mathutils import Matrix, Vector, Euler, Quaternion
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 _MIN_BONE = 0.02          # 2 cm — minimum bone length
-_MAX_JOINTS = 6           # Animaquina rig cap
+_MAX_JOINTS = 7           # Animaquina rig cap (7 for xArm 7)
 _MESH_EXTS = {".stl", ".obj", ".dae", ".zae", ".ply", ".fbx"}
 
 
@@ -592,6 +592,14 @@ def _build_armature(context, coll, j0, robot_name, joint_heads, joint_axes,
         eb.head = head
         eb.tail = tail
 
+        # Roll the bone so its local Z is the joint axis whenever the axis is
+        # not along the bone.  Without this, diagonal bones (e.g. xArm 7
+        # joints 4 and 6) get a default roll whose X/Z only approximate the
+        # joint axis, and rotating about the nearest axis is visibly wrong.
+        ax = joint_axes[i].normalized()
+        if abs((tail - head).normalized().dot(ax)) < 0.99:
+            eb.align_roll(ax)
+
         if i > 0:
             parent_eb = arm_data.edit_bones[f"joint_{i}"]
             eb.parent = parent_eb
@@ -804,9 +812,10 @@ def _do_import_urdf(context, filepath, mesh_folder=""):
             vis_origin = links[child_link]["visuals"][0]["origin"]
         link_tf = link_tfs.get(child_link, Matrix.Identity(4))
 
-        urdf_rot = (link_tf @ vis_origin).to_3x3().to_4x4()
-        bone_head_pos = heads[i]
-        mesh_world = Matrix.Translation(bone_head_pos) @ urdf_rot
+        # Use the full URDF link transform. The cleaned bone head is not the
+        # link origin: joint_1's head is moved to the armature origin, which
+        # would drop the first link by the base height (0.267 m on xArm 7).
+        mesh_world = link_tf @ vis_origin
 
         _move_to_collection(obj, coll)
         obj.matrix_world = mesh_world
@@ -836,7 +845,7 @@ def _do_import_urdf(context, filepath, mesh_folder=""):
     ]
     total_rev = sum(1 for j in joints if j["type"] in ("revolute", "continuous"))
     if total_rev > _MAX_JOINTS:
-        msg_lines.append(f"WARNING: {total_rev - n} revolute joint(s) beyond 6 skipped")
+        msg_lines.append(f"WARNING: {total_rev - n} revolute joint(s) beyond {_MAX_JOINTS} skipped")
     if mesh_miss:
         msg_lines.append(f"No mesh for links: {', '.join(mesh_miss)}")
         if mesh_folder:
@@ -975,7 +984,7 @@ def _do_import_dh(context, xml_path, mesh_folder):
     if alpha_warn:
         msg_lines.append(alpha_warn)
     if len(dh_joints) > _MAX_JOINTS:
-        msg_lines.append(f"WARNING: {len(data['joints']) - n} joint(s) beyond 6 skipped")
+        msg_lines.append(f"WARNING: {len(data['joints']) - n} joint(s) beyond {_MAX_JOINTS} skipped")
 
     msg = "\n".join(msg_lines)
     _print_report(msg)
@@ -1149,7 +1158,7 @@ class ROBOT_PT_Main(Panel):
         col = box.column(align=True)
         col.label(text="Animaquina conventions:", icon="ARMATURE_DATA")
         col.label(text="  base (Empty) > j0 (mesh) > armature")
-        col.label(text="  Bones: joint_1 .. joint_6")
+        col.label(text="  Bones: joint_1 .. joint_6 (or _7)")
         col.label(text="  TCP empty at end-effector")
         col.label(text="  Axis map auto-detected")
         col.label(text="  Scale: meters")

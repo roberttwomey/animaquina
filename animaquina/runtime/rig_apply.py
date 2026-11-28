@@ -30,7 +30,8 @@ def apply_joint_angles(armature_obj, joints_deg: list, joint_axis_map: list) -> 
     if armature_obj is None or armature_obj.type != "ARMATURE":
         return
     arm_name = armature_obj.name
-    for i in range(min(6, len(joints_deg))):
+    # Missing bones are skipped, so 6-axis rigs ignore the 7th entry.
+    for i in range(min(7, len(joints_deg))):
         angle_deg = joints_deg[i]
         axis = joint_axis_map[i] if i < len(joint_axis_map) else "Y"
         if axis.startswith("-"):

@@ -21,7 +21,7 @@ examples.
 |-------|--------|----------|
 | **Universal Robots** | UR3/5/10/16/20/30 | RTDE (preferred), URX (fallback) |
 | **KUKA** | KR10, KR30, KR120 | Socket KRL (kukaproxydriver) |
-| **xArm / UFactory** | xArm 6, UF850 | xArm Python SDK |
+| **xArm / UFactory** | xArm 6, xArm 7 (7-axis), UF850 | xArm Python SDK |
 
 ## Features
 

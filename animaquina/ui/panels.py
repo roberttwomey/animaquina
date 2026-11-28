@@ -1282,7 +1282,7 @@ class ANIMAQUINA_PT_Info(Panel):
             _read_only_prop(row, slot, "tcp_euler_deg", (2, 1, 0)[i], axis)
 
         col.label(text="Joints (deg)")
-        for i in range(6):
+        for i in range(slot.joint_count):
             row = col.row()
             if offline:
                 row.prop(slot, "joints_deg", index=i, text="J%d" % (i + 1))
@@ -1296,7 +1296,7 @@ class ANIMAQUINA_PT_Info(Panel):
         if hp:
             prop_name, prefix = hp
             col.label(text="Home Joints (deg)")
-            for i in range(6):
+            for i in range(slot.joint_count if slot.robot_type == "XARM" else 6):
                 col.prop(slot, prop_name, index=i, text=f"{prefix}{i + 1}")
             col.operator("object.animaquina_set_home", text="Set Home from Current")
             if slot.robot_type == "KUKA":

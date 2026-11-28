@@ -54,6 +54,14 @@ Attribute it as:
 > Animaquina robot rigs by Luis Arturo Pacheco, licensed CC BY 4.0.
 > https://github.com/luigipacheco/animaquina
 
+**Exception — xArm 7 (`assets/robots/ufxarm7_twin.blend`).** Its link meshes and
+kinematics come from UFACTORY's [`xarm_ros`](https://github.com/xArm-Developer/xarm_ros)
+description package (`xarm_description/meshes/xarm7/visual`, xarm7 URDF), which is
+**BSD-3-Clause**, Copyright (c) 2018, UFACTORY Inc. The full licence text is at
+`LICENSES/BSD-3-Clause-xarm_ros.txt` and ships with the robot library. The rig was
+generated with `tools/urdf_importer.py`; the armature and axis mapping are this
+project's work under CC-BY-4.0 as above.
+
 The underlying geometry remains the manufacturers'. Original work on top of a CAD
 model does not extinguish rights in the model it derives from, so the CC-BY-4.0
 grant covers this project's contribution and cannot grant more than the project

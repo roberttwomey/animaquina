@@ -6,6 +6,7 @@
 # REFERENCE: oldversions/animaquinauf_0.0.9 — XArmAPI(ip), get_position (mm, deg/rad),
 #   get_servo_angle(is_radian=True), set_position(x,y,z,roll,pitch,yaw mm/deg), set_mode(0), set_state(0).
 #   Joint axes xarm6: Y,-Z,-Z,Y,-Z,Y; uf850: Y,Z,-Z,Y,Z,Y.
+#   xArm 7 is 7-axis: joint reads/home moves carry 7 values (SDK arm.axis == 7).
 
 import math
 import importlib
@@ -80,6 +81,17 @@ class XArmDriver(DriverBase):
             self._arm.set_state(state=0)
             # Test read
             self._arm.get_position(is_radian=True)
+            # The rig/joint cache is sized from the slot's model; refuse a mismatch
+            # rather than drive a 6-axis twin from a 7-axis arm (or vice versa).
+            if slot is not None:
+                want = 7 if getattr(slot, "xarm_model", "") == "XARM7" else 6
+                have = self._axis_count()
+                if have != want:
+                    self._arm.disconnect()
+                    self._arm = None
+                    return (f"Connected arm reports {have} axes but the slot's xArm Model "
+                            f"expects {want}. Set xArm Model to "
+                            f"{'xArm 7' if have == 7 else 'xArm 6 / UF850'} and reconnect.")
             return ""
         except Exception as e:
             self._arm = None
@@ -119,8 +131,17 @@ class XArmDriver(DriverBase):
         code, angles = self._arm.get_servo_angle(is_radian=True)
         if code != 0:
             raise RuntimeError(f"xArm get_servo_angle code {code}")
-        # angles can be 6 or 7; we need first 6 in deg
-        return tuple(rad2deg(float(angles[i])) for i in range(min(6, len(angles))))
+        # The SDK always returns 7 values; only the first arm.axis are real joints
+        # (6 on xArm 6 / UF850, 7 on xArm 7).
+        n = self._axis_count()
+        return tuple(rad2deg(float(angles[i])) for i in range(min(n, len(angles))))
+
+    def _axis_count(self) -> int:
+        try:
+            n = int(getattr(self._arm, "axis", 6) or 6)
+        except Exception:
+            n = 6
+        return 7 if n >= 7 else 6
 
     def read_base(self) -> tuple:
         return ((0.0, 0.0, 0.0), (0.0, 0.0, 0.0))
@@ -135,7 +156,7 @@ class XArmDriver(DriverBase):
     #   tgpio_digital_input_N                  — tool GPIO digital input (0-1)
     #   tgpio_digital_output_N                 — tool GPIO digital output (0-1)
     #   tgpio_analog_input_N                   — tool GPIO analog input (0-1)
-    #   joint_temperature_N                    — servo temperature for joint N (0-5)
+    #   joint_temperature_N                    — servo temperature for joint N (0-5, 0-6 on xArm 7)
     #   tcp_load                               — TCP payload [mass, cx, cy, cz]
 
     def read_var(self, name: str) -> str:
@@ -414,8 +435,12 @@ class XArmDriver(DriverBase):
     def go_home(self, joints_deg=None, vel=0.5, acc=0.5) -> str:
         self._ensure()
         try:
+            n = self._axis_count()
             if joints_deg is None:
-                joints_deg = [0.0] * 6
+                joints_deg = [0.0] * n
+            joints_deg = list(joints_deg)[:n]
+            if len(joints_deg) < n:
+                return f"xArm home needs {n} joint values, got {len(joints_deg)}"
             # vel/acc arrive in rad/s and rad/s²; SDK expects °/s and °/s² when is_radian=False
             speed_deg = max(1.0, min(180.0, rad2deg(vel)))
             acc_deg = max(1.0, min(1500.0, rad2deg(acc)))

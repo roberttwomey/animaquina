@@ -663,7 +663,7 @@ def _retarget_sim_tcp_constraints(slot, new_target_obj) -> int:
         for arm in _walk_armatures(slot.sim_collection):
             if not getattr(arm, "pose", None):
                 continue
-            for bone_name in ("tcp", "joint_6"):
+            for bone_name in ("tcp", "joint_7", "joint_6"):
                 bone = arm.pose.bones.get(bone_name)
                 if bone is None:
                     continue
@@ -701,7 +701,7 @@ def _clear_newton_ik_keyframes_on_armature(scene, armature_obj) -> dict:
         if action is not None:
             targets = {
                 f'pose.bones["joint_{i}"].rotation_euler'
-                for i in range(1, 7)
+                for i in range(1, 8)
             }
             for fc in list(action.fcurves):
                 if fc.data_path in targets:
@@ -732,12 +732,13 @@ def _remove_sim_ik_constraints(armature_obj) -> int:
     if armature_obj is None or getattr(armature_obj, "type", None) != "ARMATURE":
         return removed
     try:
-        joint_6 = armature_obj.pose.bones.get("joint_6")
-        if joint_6:
-            for c in list(joint_6.constraints):
-                if c.type == "IK":
-                    joint_6.constraints.remove(c)
-                    removed += 1
+        for flange_name in ("joint_7", "joint_6"):
+            flange = armature_obj.pose.bones.get(flange_name)
+            if flange:
+                for c in list(flange.constraints):
+                    if c.type == "IK":
+                        flange.constraints.remove(c)
+                        removed += 1
         tcp_bone = armature_obj.pose.bones.get("tcp")
         if tcp_bone:
             for c in list(tcp_bone.constraints):
@@ -911,7 +912,7 @@ class ANIMAQUINA_OT_UpdatePose(Operator):
                 slot.tcp_euler_rad = euler_rad
                 slot.tcp_euler_deg = (rad2deg(euler_rad[0]), rad2deg(euler_rad[1]), rad2deg(euler_rad[2]))
                 joints = driver.read_joints()
-                for j in range(min(6, len(joints))):
+                for j in range(min(slot.joint_count, len(joints))):
                     slot.joints_deg[j] = joints[j]
                 if hasattr(driver, "read_base") and (driver.capabilities() & (1 << 3)):
                     base_pos, base_euler = driver.read_base()
@@ -1568,7 +1569,7 @@ class ANIMAQUINA_OT_GoHome(Operator):
         elif slot.robot_type == "KUKA":
             home = list(slot.kuka_export_home)
         elif slot.robot_type == "XARM":
-            home = list(slot.xarm_export_home)
+            home = list(slot.xarm_export_home)[:slot.joint_count]
         else:
             home = [0.0] * 6
         err = driver.go_home(joints_deg=home, vel=slot.home_vel, acc=slot.home_acc)
@@ -1670,6 +1671,9 @@ KUKA_DEFAULT_AXES = ("-Y", "-X", "-X", "-Y", "-X", "-Y")
 # xArm 6 from old animaquinauf (ufxarm6_twin); uf850 uses Y,Z,-Z,Y,Z,Y
 XARM_DEFAULT_AXES = ("Y", "-Z", "-Z", "Y", "-Z", "Y")
 XARM_850_AXES = ("Y", "Z", "-Z", "Y", "Z", "Y")
+# xArm 7 (7-axis): verified against the UFactory xarm7 URDF forward kinematics
+# for the rig built by tools/urdf_importer.py (assets/robots/xarm7.blend).
+XARM7_AXES = ("Y", "Z", "Z", "Z", "Y", "Z", "Y")
 
 UR_AXIS_MAPS = {
     "UR_GENERIC": UR_DEFAULT_AXES,
@@ -1690,6 +1694,7 @@ KUKA_AXIS_MAPS = {
 
 XARM_AXIS_MAPS = {
     "XARM6": XARM_DEFAULT_AXES,
+    "XARM7": XARM7_AXES,
     "UF850": XARM_850_AXES,
 }
 
@@ -1741,7 +1746,7 @@ class ANIMAQUINA_OT_SetKukaAxes(Operator):
 class ANIMAQUINA_OT_SetXArmAxes(Operator):
     bl_idname = "object.animaquina_set_xarm_axes"
     bl_label = "Set xArm Axes"
-    bl_description = "Set joint axis map to xArm 6 default (Y,-Z,-Z,Y,-Z,Y)"
+    bl_description = "Set joint axis map for the selected xArm model (xArm 6: Y,-Z,-Z,Y,-Z,Y; xArm 7: Y,Z,Z,Z,Y,Z,Y)"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
@@ -3927,14 +3932,14 @@ class ANIMAQUINA_OT_NewtonKeyframeIKPath(Operator):
 
         start_frame = int(context.scene.frame_current)
         frame_step = int(getattr(slot, "newton_keyframe_step", 1) or 1)
-        joint_axis_map = [getattr(slot, f"joint_axis_{i}", "Y") for i in range(6)]
+        joint_axis_map = [getattr(slot, f"joint_axis_{i}", "Y") for i in range(slot.joint_count)]
         clear_stats = _clear_newton_ik_keyframes_on_armature(context.scene, armature_obj)
         removed_constraints = _remove_sim_ik_constraints(armature_obj)
 
         for idx, joints_deg in enumerate(solutions_deg):
             frame = start_frame + idx * frame_step
             rig_apply.apply_joint_angles(armature_obj, list(joints_deg), joint_axis_map)
-            for j in range(min(6, len(joints_deg))):
+            for j in range(min(len(joint_axis_map), len(joints_deg))):
                 bone = armature_obj.pose.bones.get(f"joint_{j + 1}")
                 if bone is None:
                     continue
@@ -4336,9 +4341,11 @@ class ANIMAQUINA_OT_SetHome(Operator):
         joints = slot.joints_deg
         if all(j == 0.0 for j in joints):
             self.report({"WARNING"}, "Joint angles are all zero Ã¢â‚¬â€ is the robot connected?")
-        for i in range(6):
-            getattr(slot, prop)[i] = joints[i]
-        self.report({"INFO"}, f"Home set to [{', '.join(f'{j:.1f}' for j in joints)}]")
+        home = getattr(slot, prop)
+        n = min(len(home), slot.joint_count)
+        for i in range(n):
+            home[i] = joints[i]
+        self.report({"INFO"}, f"Home set to [{', '.join(f'{j:.1f}' for j in joints[:n])}]")
         return {"FINISHED"}
 
 

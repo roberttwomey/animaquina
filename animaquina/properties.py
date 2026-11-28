@@ -57,8 +57,23 @@ KUKA_MODEL_ITEMS = [
 
 XARM_MODEL_ITEMS = [
     ("XARM6", "xArm 6", "xArm 6 / UFactory xArm6"),
+    ("XARM7", "xArm 7", "xArm 7 / UFactory xArm7 (7-axis)"),
     ("UF850", "UF850", "UFactory 850"),
 ]
+
+# Joint count: rigs use bones joint_1..joint_N. Most arms are 6-axis; xArm 7 is 7-axis.
+MAX_JOINTS = 7
+SEVEN_AXIS_XARM_MODELS = {"XARM7"}
+
+
+def slot_joint_count(slot) -> int:
+    """How many joints the slot's robot has (6, or 7 for a 7-axis xArm)."""
+    if slot is None:
+        return 6
+    if getattr(slot, "robot_type", "") == "XARM" and getattr(slot, "xarm_model", "") in SEVEN_AXIS_XARM_MODELS:
+        return 7
+    return 6
+
 
 SIMULATION_MODE_ITEMS = [
     ("BLENDER_IK", "Blender IK", "Use Blender simulation setup (IK constraints on sim rig)"),
@@ -912,10 +927,10 @@ class ANIMAQUINA_RobotSlot(PropertyGroup):
         description="Home joint configuration in degrees (A1-A6)",
     )
 
-    # xArm export home position (J1-J6 deg)
+    # xArm export home position (J1-J7 deg; J7 only used by xArm 7)
     xarm_export_home: FloatVectorProperty(
-        name="Home Joints (deg)", size=6, default=(0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
-        description="Home joint configuration in degrees (J1-J6)",
+        name="Home Joints (deg)", size=MAX_JOINTS, default=(0.0,) * MAX_JOINTS,
+        description="Home joint configuration in degrees (J1-J6, plus J7 on xArm 7)",
     )
 
     # Dynamic Sync (KUKA): track whether mq_stream has been uploaded
@@ -1036,7 +1051,9 @@ class ANIMAQUINA_RobotSlot(PropertyGroup):
     tcp_pos_m: FloatVectorProperty(name="TCP Pos (m)", size=3, subtype="TRANSLATION", unit="LENGTH")
     tcp_euler_rad: FloatVectorProperty(name="TCP Euler (rad)", size=3, subtype="EULER", unit="ROTATION")
     tcp_euler_deg: FloatVectorProperty(name="A, B, C (deg)", size=3, subtype="NONE")  # display only, kept in sync for UI
-    joints_deg: FloatVectorProperty(name="Joints (deg)", size=6, subtype="NONE", update=_update_joints_offline)
+    # Sized for the largest supported arm (xArm 7). 6-axis robots leave index 6 at 0;
+    # use joint_count for how many entries are meaningful.
+    joints_deg: FloatVectorProperty(name="Joints (deg)", size=MAX_JOINTS, subtype="NONE", update=_update_joints_offline)
     base_pos_m: FloatVectorProperty(name="Base Pos (m)", size=3, subtype="TRANSLATION", unit="LENGTH", update=_update_base_offset_offline)
     base_euler_rad: FloatVectorProperty(name="Base Euler (rad)", size=3, subtype="EULER", unit="ROTATION")
     base_euler_deg: FloatVectorProperty(name="Base Euler (deg)", size=3, subtype="NONE", update=_update_base_euler_deg_offline)
@@ -1068,11 +1085,17 @@ class ANIMAQUINA_RobotSlot(PropertyGroup):
     joint_axis_3: EnumProperty(name="Joint 3 Axis", items=JOINT_AXIS_ITEMS, default="Y")
     joint_axis_4: EnumProperty(name="Joint 4 Axis", items=JOINT_AXIS_ITEMS, default="Y")
     joint_axis_5: EnumProperty(name="Joint 5 Axis", items=JOINT_AXIS_ITEMS, default="Y")
+    joint_axis_6: EnumProperty(name="Joint 6 Axis", items=JOINT_AXIS_ITEMS, default="Y")
+
+    @property
+    def joint_count(self) -> int:
+        """Number of robot joints for this slot (7 for xArm 7, otherwise 6)."""
+        return slot_joint_count(self)
 
     @property
     def joint_axis_map(self):
         return [
-            getattr(self, f"joint_axis_{i}") for i in range(6)
+            getattr(self, f"joint_axis_{i}") for i in range(self.joint_count)
         ]
 
 
