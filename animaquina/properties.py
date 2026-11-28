@@ -180,6 +180,20 @@ def _object_is_in_collection_recursive(obj, coll) -> bool:
     return False
 
 
+def _stale_or_in_rig(obj, rig_collection) -> bool:
+    """True when an auto-picked TCP/target may be replaced: it is unset, orphaned
+    (no longer linked to any collection, e.g. its rig was deleted), or it lives in
+    the rig collection. Anything else is a manual override and is kept."""
+    if obj is None:
+        return True
+    try:
+        if not obj.users_collection:
+            return True
+    except ReferenceError:
+        return True
+    return _object_is_in_collection_recursive(obj, rig_collection)
+
+
 def _update_rig_from_collection(slot, _context):
     """When rig_collection changes, auto-set rig_armature and base_object (J0) from the collection.
     J0 is the direct parent of the armature in the hierarchy: blender_base (empty) > j0 (mesh) > armature."""
@@ -192,7 +206,7 @@ def _update_rig_from_collection(slot, _context):
     # Auto-pick TCP when it lives inside the rig collection (common rig convention: *_tcp).
     # Preserve a manual override if it points outside the rig collection.
     try:
-        if slot.tcp_object is None or _object_is_in_collection_recursive(slot.tcp_object, slot.rig_collection):
+        if _stale_or_in_rig(slot.tcp_object, slot.rig_collection):
             tcp_obj = _find_tcp_in_collection(slot.rig_collection)
             if tcp_obj is not None:
                 slot.tcp_object = tcp_obj
@@ -202,7 +216,7 @@ def _update_rig_from_collection(slot, _context):
     # only replace when unset or when the current target still lives in this rig collection.
     # Assigning target_object runs _update_target_object, which enforces cross-slot uniqueness.
     try:
-        if slot.target_object is None or _object_is_in_collection_recursive(slot.target_object, slot.rig_collection):
+        if _stale_or_in_rig(slot.target_object, slot.rig_collection):
             target_obj = _find_target_in_collection(slot.rig_collection)
             if target_obj is not None and target_obj != slot.target_object:
                 slot.target_object = target_obj

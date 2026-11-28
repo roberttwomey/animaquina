@@ -577,6 +577,13 @@ def _build_armature(context, coll, j0, robot_name, joint_heads, joint_axes,
     arm_obj.select_set(True)
     bpy.ops.object.mode_set(mode="EDIT")
 
+    # Outward flange normal: the last joint axis, signed to point away from
+    # the wrist (towards the tool).
+    flange_out = joint_axes[-1].normalized()
+    wrist_ref = tcp_pos - (joint_heads[-2] if n > 1 else Vector((0, 0, 0)))
+    if flange_out.dot(wrist_ref) < 0:
+        flange_out = -flange_out
+
     for i in range(n):
         eb = arm_data.edit_bones.new(f"joint_{i + 1}")
         head = joint_heads[i].copy()
@@ -587,7 +594,15 @@ def _build_armature(context, coll, j0, robot_name, joint_heads, joint_axes,
             tail = tcp_pos.copy()
 
         if (tail - head).length < _MIN_BONE:
-            tail = head + joint_axes[i].normalized() * 0.08
+            if i == n - 1:
+                # Zero-length last joint (flange on the joint origin, e.g.
+                # xArm 7): end the bone AT the flange, like hand-built rigs,
+                # so tcp starts at its tail and is not mistaken for a tool.
+                # Moving the head along the axis does not change the rotation.
+                head = tcp_pos - flange_out * 0.08
+                tail = tcp_pos.copy()
+            else:
+                tail = head + joint_axes[i].normalized() * 0.08
 
         eb.head = head
         eb.tail = tail
@@ -615,7 +630,7 @@ def _build_armature(context, coll, j0, robot_name, joint_heads, joint_axes,
     last_bone_name = f"joint_{n}"
     tcp_eb = arm_data.edit_bones.new("tcp")
     tcp_eb.head = tcp_pos.copy()
-    tcp_dir = (tcp_pos - joint_heads[-1]).normalized() if (tcp_pos - joint_heads[-1]).length > 1e-6 else Vector((1, 0, 0))
+    tcp_dir = (tcp_pos - joint_heads[-1]).normalized() if (tcp_pos - joint_heads[-1]).length > _MIN_BONE else flange_out
     tcp_eb.tail = tcp_pos + tcp_dir * 0.1
     tcp_eb.parent = arm_data.edit_bones[last_bone_name]
     tcp_eb.use_connect = False
